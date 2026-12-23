@@ -13,6 +13,12 @@ A local web app for driving a Kiiroo PowerBlow and PowerShot from a computer, ov
 - The Test lab experiments and the raw GATT console **ignore the limit**.
 - Adults only.
 
+## Screenshot
+
+The timeline with the "Slow build, staged let-down" preset, running on simulated devices.
+
+![Timeline with suction and vibration lanes and a preset loaded](docs/timeline.png)
+
 ## What is here
 
 - `kiiroo-ui/`: the app, with a small Python bridge for Bluetooth. Start with [its README](kiiroo-ui/README.md).
