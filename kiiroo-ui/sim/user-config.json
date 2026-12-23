@@ -1,0 +1,103 @@
+{
+  "version": {
+    "major": 5,
+    "minor": 87
+  },
+  "user_configs": {
+    "protocols": {
+      "kiiroo-powershot": {
+        "communication": [
+          {
+            "websocket": {
+              "name": "powershot-sim"
+            }
+          }
+        ],
+        "configurations": []
+      },
+      "kiiroo-powerblow": {
+        "communication": [
+          {
+            "websocket": {
+              "name": "powerblow-sim"
+            }
+          }
+        ],
+        "configurations": []
+      }
+    },
+    "devices": [
+      {
+        "identifier": {
+          "protocol": "kiiroo-powershot",
+          "identifier": "powershot-sim",
+          "address": "sim-ps-1"
+        },
+        "config": {
+          "id": "7a45473c-fedd-439b-8237-c96878164d62",
+          "base_id": "1929575e-bc47-4db8-bee2-f9fc60c438b5",
+          "features": [
+            {
+              "id": "a7452806-0e75-445f-af3b-204e355862a8",
+              "base_id": "8829c78b-420c-42e0-bc3e-280f84c89362",
+              "output": {
+                "vibrate": {
+                  "disabled": false
+                }
+              }
+            },
+            {
+              "id": "d31dee71-7038-4180-a8be-75525a6a111b",
+              "base_id": "019e23e5-bcba-41c8-913d-03a7da63feee",
+              "output": {
+                "vibrate": {
+                  "disabled": false
+                }
+              }
+            },
+            {
+              "id": "5a43143a-fd77-4540-a625-ce2c8b141a30",
+              "base_id": "eba92a5d-4284-4170-b5e9-3e0700e4529e"
+            }
+          ],
+          "user_config": {
+            "allow": false,
+            "deny": false,
+            "index": 1
+          }
+        }
+      },
+      {
+        "identifier": {
+          "protocol": "kiiroo-powerblow",
+          "identifier": "powerblow-sim",
+          "address": "sim-pb-1"
+        },
+        "config": {
+          "id": "c31dd363-4167-405d-8f97-2ab85f5fed27",
+          "base_id": "d3c620bc-229f-4acb-95c5-d102a7b11e85",
+          "features": [
+            {
+              "id": "7fb94b5f-883e-4a44-812b-1be4c2592cdb",
+              "base_id": "994ebcd3-fb8d-43cd-b4b9-56656298b950",
+              "output": {
+                "constrict": {
+                  "disabled": false
+                }
+              }
+            },
+            {
+              "id": "46aa81c1-f4f5-4134-b87e-a0d14d2d73f7",
+              "base_id": "34b9c8a4-4567-4411-b638-b4d63e264b1e"
+            }
+          ],
+          "user_config": {
+            "allow": false,
+            "deny": false,
+            "index": 0
+          }
+        }
+      }
+    ]
+  }
+}

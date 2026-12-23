@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiiroo Control: PowerBlow + PowerShot</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --line:#2c313a; --fg:#e6e8eb; --dim:#9aa3ad; --acc:#6aa8ff; --ok:#4fc38a; --warn:#f2b34b; --bad:#ff5d5d; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }   /* a display: rule such as .grid's would otherwise beat the hidden attribute */
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.4 -apple-system, system-ui, sans-serif; }
+  #topbar { position:sticky; top:0; z-index:6; }   /* header and shared bar pinned together, so neither overlaps the other */
+  header { display:flex; gap:12px; align-items:center; padding:10px 16px; background:#0f1114; border-bottom:1px solid var(--line); }
+  header > *, header button, .pill { white-space:nowrap; } #stopAll { flex:none; }
+  @media (max-width:1240px) { header h1 { display:none; } }
+  @media (max-width:1100px) { header { flex-wrap:wrap; } }
+  header h1 { font-size:16px; margin:0 12px 0 0; font-weight:600; }
+  #stopAll { margin-left:12px; background:var(--bad); color:#fff; border:0; font-weight:700; font-size:15px; padding:10px 18px; border-radius:8px; cursor:pointer; }
+  nav button { background:none; border:1px solid var(--line); color:var(--dim); padding:6px 12px; border-radius:6px; cursor:pointer; }
+  nav button.on { color:var(--fg); border-color:var(--acc); }
+  main { padding:16px; display:none; } main.on { display:block; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .card h2 { font-size:14px; margin:0 0 10px; display:flex; gap:8px; align-items:center; }
+  .card h3 { font-size:13px; margin:14px 0 6px; color:var(--dim); font-weight:600; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  label { color:var(--dim); }
+  input[type=text], input[type=number], select { background:#0f1114; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:5px 7px; }
+  input[type=number] { width:76px; }
+  input[type=range] { flex:1; min-width:160px; }
+  button { background:#2a3140; color:var(--fg); border:1px solid #39414f; padding:6px 11px; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:#26446e; } button.danger { background:#5a2424; } button.good { background:#1f4d38; }
+  button:disabled { opacity:.45; cursor:default; }
+  .pill { font-size:11px; padding:2px 7px; border-radius:20px; background:#2a3140; color:var(--dim); }
+  .pill.ok { background:#1f4d38; color:#c9f2dc; } .pill.bad { background:#5a2424; color:#ffd2d2; } .pill.warn { background:#5a4720; color:#ffe7b5; }
+  .val { min-width:44px; text-align:right; font-variant-numeric:tabular-nums; }
+  .small { font-size:12px; color:var(--dim); }
+  .bar { height:10px; background:#0f1114; border-radius:6px; overflow:hidden; flex:1; }
+  .bar > div { height:100%; background:var(--acc); width:0; transition:width .1s; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  td, th { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; vertical-align:top; }
+  #log { height:420px; overflow:auto; font:12px/1.35 ui-monospace, Menlo, monospace; background:#0f1114; padding:8px; border-radius:8px; white-space:pre-wrap; }
+  .exp { border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; }
+  .exp p { margin:4px 0; color:var(--dim); font-size:12px; }
+  #ratebar { position:fixed; left:0; right:0; bottom:0; background:#101a2a; border-top:2px solid var(--acc); padding:12px 16px; display:none; z-index:10; }
+  #ratebar.on { display:block; }
+  #ratebar .q { font-weight:600; margin-bottom:8px; }
+  #ratebar button { min-width:44px; font-size:15px; }
+  .hold { user-select:none; }
+  #gbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px; background:#171a1f; border-bottom:1px solid var(--line); font-size:13px; }
+  #gbar input[type=range] { min-width:80px; max-width:110px; flex:0 1 110px; } #gbar input[type=number], .tlbar input[type=number] { width:58px; }
+  .sep { width:1px; height:22px; background:var(--line); margin:0 4px; display:inline-block; }
+  #live { margin-left:auto; } #live .bar { flex:none; width:44px; } #live .pill { min-width:84px; text-align:center; }
+  #suckClock { font-variant-numeric:tabular-nums; border:0; cursor:pointer; min-width:122px; }
+  /* Level meters in the lane headings: lit segments from the bottom, plus a peak segment that lingers.
+     The mask cuts the 5 px segments (7 px apart), and levels round up to whole ones; the colours belong to the scale, so only high levels reach red. */
+  .vus { flex:1; min-height:0; display:flex; gap:6px; align-items:flex-end; margin-top:4px; }
+  .vu { position:relative; align-self:stretch; width:20px; --scale:linear-gradient(to top, #3ecf6a 0 60%, #f2c43b 60% 85%, #ff4d4d 85%);
+    -webkit-mask:repeating-linear-gradient(to top, #000 0 5px, transparent 5px 7px); mask:repeating-linear-gradient(to top, #000 0 5px, transparent 5px 7px); }
+  .vu::before, .vu i { content:""; position:absolute; inset:0; background:var(--scale); } .vu::before { opacity:.13; }
+  .vu .lit { clip-path:inset(calc(100% - round(up, var(--v, 0%), 7px)) 0 0 0); }
+  .vu .peak { opacity:.9; clip-path:inset(calc(100% - round(up, var(--p, 0%), 7px)) 0 calc(round(up, var(--p, 0%), 7px) - 7px) 0); }
+  .vu .peak.fall { transition:clip-path .5s ease-in; }
+  .vus .small { font-variant-numeric:tabular-nums; white-space:pre-line; line-height:1.25; }
+  .vuw { position:relative; align-self:stretch; display:flex; gap:6px; margin-right:8px; }
+  .vuinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; align-items:flex-start; justify-content:flex-end; }
+  .vuinfo button { border:0; } .vuinfo .pill { padding:1px 7px; font-variant-numeric:tabular-nums; }
+  /* No focus box on the limit line: the line itself turns blue instead. */
+  .cap { outline:none; } .cap:focus-visible::before { background:var(--acc); } .cap:focus-visible::after { border-right-color:var(--acc); }
+  /* The limit: a line across the meter with a grip on its right. The 14 px box around it is the grab area. */
+  .cap { position:absolute; left:-4px; right:-10px; height:14px; bottom:calc(var(--c, 100%) - 7px); cursor:ns-resize; touch-action:none; z-index:2; }
+  .cap::before { content:""; position:absolute; left:0; right:4px; top:6px; height:2px; background:#fff; box-shadow:0 0 3px #000; }
+  .cap::after { content:""; position:absolute; right:0; top:2px; border:5px solid transparent; border-right-color:#fff; border-left-width:0; }
+  .cap:hover::before, .cap.drag::before { background:var(--acc); } .cap:hover::after, .cap.drag::after { border-right-color:var(--acc); }
+  body:has(#tl.on) #gbar { display:none; }   /* on the Timeline all of it is in the lane headings */
+  #tl .tlbar { padding-left:194px; }   /* palette (182) + gap (12): Play lines up with the timeline's left edge */
+  #tlPreset { flex:1 1 120px; min-width:0; max-width:290px; text-overflow:ellipsis; }   /* takes the spare room, so the name fits */
+  .tlview { margin-left:auto; width:290px; display:flex; gap:8px; align-items:center; }   /* the inspector's width, so the two line up */
+  .tlview input[type=range] { flex:1; min-width:0; max-width:none; }
+  .devbox { display:flex; gap:8px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:4px 10px 4px 5px; }
+  /* Groups inside a card. Blue is suction, green is vibration, as on the timeline. */
+  .sub { background:#181b20; border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:10px 0 0; }
+  .sub h3 { margin:0 0 8px; color:var(--fg); }
+  .sub.suck, .card.dev.suck { border-left:3px solid #2f6fd6; } .sub.vibe, .card.dev.vibe { border-left:3px solid #27946b; }
+  .subs { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:0 14px; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:14px; align-items:start; } .col { display:grid; gap:14px; min-width:0; }
+  /* One setting per line, in columns: name, slider, box, unit, then a note or buttons. */
+  .ctl { display:grid; grid-template-columns:104px minmax(90px, 220px) 68px auto 1fr; gap:8px; align-items:center; margin:6px 0; }
+  .ctl > input[type=range] { min-width:0; width:100%; } .ctl > select { grid-column:2 / -1; justify-self:start; max-width:100%; } .ctl .unit { min-width:18px; color:var(--dim); }
+  .ctl .note { color:var(--warn); font-size:12px; white-space:nowrap; }
+  input.nb { width:68px; } #gbar input.nb { width:58px; }
+  .tip { display:inline-flex; width:15px; height:15px; align-items:center; justify-content:center; border:1px solid #56606e; border-radius:50%; color:var(--dim); font:italic 600 10px/1 Georgia, serif; cursor:help; vertical-align:1px; flex:none; }
+  .tip:hover, .tip:focus-visible { border-color:var(--acc); color:var(--acc); outline:none; }
+  #tipbox { position:fixed; z-index:60; max-width:320px; background:#2a303a; border:1px solid #4a5463; border-radius:8px; padding:8px 11px; font-size:12.5px; line-height:1.45; box-shadow:0 8px 24px rgba(0,0,0,.55); pointer-events:none; }
+  #relPop { position:fixed; z-index:55; background:#2a303a; border:1px solid #4a5463; border-radius:8px; padding:8px 12px; box-shadow:0 8px 24px rgba(0,0,0,.55); }
+  #relPop { width:310px; } #relNote { margin-top:4px; }
+  summary { cursor:pointer; } .help { margin:8px 0; } .help > summary { font-size:12px; color:var(--dim); }
+  .fold { margin-top:14px; } .fold > summary { font-weight:600; }
+  .menu { position:relative; } .menu > summary { list-style:none; background:#2a3140; border:1px solid #39414f; padding:6px 11px; border-radius:6px; }
+  .menu > summary::-webkit-details-marker { display:none; }
+  .menu > div { position:absolute; z-index:30; top:calc(100% + 4px); left:0; width:220px; display:flex; flex-direction:column; gap:4px; background:#232831; border:1px solid #39414f; border-radius:8px; padding:8px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  .menu button { text-align:left; } .menu hr { width:100%; border:0; border-top:1px solid #39414f; margin:4px 0; }
+  .grp { display:inline-flex; gap:8px; align-items:center; white-space:nowrap; }
+  .tlbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  .tlbar input[type=range] { min-width:100px; max-width:160px; }
+  /* Lanes use the spare height on a tall window. */
+  #tl { --lane:clamp(96px, calc((100vh - var(--top, 137px) - 200px) / 2), 180px); }
+  .tlwrap { display:grid; grid-template-columns:182px minmax(0,1fr) 290px; gap:12px; align-items:start; }
+  .palette, .inspector { position:sticky; top:calc(var(--top, 137px) + 8px); max-height:calc(100vh - var(--top, 137px) - 24px); overflow-y:auto; scrollbar-color:#3a414c transparent; }
+  .palette { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .palette h4 { margin:8px 0 6px; font-size:12px; color:var(--dim); font-weight:600; }
+  .chip { padding:6px 8px; margin:4px 0; background:#262b34; border:1px solid #39414f; border-left:5px solid; border-radius:6px; cursor:grab; user-select:none; font-size:13px; }
+  .chip { display:flex; align-items:center; gap:6px; } .chip span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .spark polyline.m2 { stroke:#e6c36a; stroke-dasharray:3 2; }
+  .chip:hover { border-color:var(--acc); } .chip.on { background:#26446e; border-color:var(--acc); } .chip:active { cursor:grabbing; }
+  .tlcenter { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .tlheads { width:168px; flex:none; border-right:1px solid var(--line); }
+  .tlheads .rh { height:26px; border-bottom:1px solid var(--line); }
+  .tlheads .lh { height:var(--lane); padding:8px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:2px; }
+  .tlscroll { flex:1; overflow-x:auto; overflow-y:hidden; }
+  .tlinner { position:relative; user-select:none; }
+  .tlscroll { scrollbar-color:#3a414c #171a1f; }
+  .ruler { height:26px; position:relative; border-bottom:1px solid var(--line); cursor:col-resize; background:#171a1f; }
+  .ruler span { position:absolute; top:0; height:100%; border-left:1px solid #3a414c; padding:5px 0 0 4px; font-size:11px; color:var(--dim); pointer-events:none; }
+  .lane { height:var(--lane); position:relative; border-bottom:1px solid var(--line);
+    background-image:linear-gradient(to right, #262b33 1px, transparent 1px); }
+  .clip { position:absolute; top:8px; height:calc(var(--lane) - 16px); border-radius:6px; overflow:hidden; cursor:grab; box-shadow:0 1px 0 rgba(0,0,0,.4); }
+  .clip.sel { outline:2px solid #fff; z-index:2; }
+  .clip.rearrange { opacity:.7; z-index:6; box-shadow:0 4px 14px rgba(0,0,0,.6); }
+  .insmark { display:none; position:absolute; width:4px; background:#ffd24a; border-radius:2px; pointer-events:none; z-index:7; box-shadow:0 0 8px #ffd24a; }
+  .clip.doomed { opacity:.35; outline:2px dashed var(--bad); z-index:5; }
+  .dragdel { position:fixed; z-index:50; pointer-events:none; background:#7a2020; color:#fff; padding:6px 10px; border-radius:6px; font-weight:600; font-size:13px; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+  .clip svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .clip .cl { position:absolute; left:6px; top:4px; font-size:12px; font-weight:600; white-space:nowrap; text-shadow:0 1px 2px #000; pointer-events:none; }
+  .clip .h { position:absolute; top:0; bottom:0; width:7px; cursor:ew-resize; } .clip .h.l { left:0; } .clip .h.r { right:0; }
+  .clip .h:hover { background:rgba(255,255,255,.25); }
+  .ghost { display:none; position:absolute; top:8px; height:calc(var(--lane) - 16px); border:2px dashed var(--acc); border-radius:6px; pointer-events:none; }
+  .playhead { position:absolute; top:0; bottom:0; width:2px; background:#ffd24a; pointer-events:none; z-index:3; }
+  .endmark { position:absolute; top:26px; bottom:0; width:2px; background:rgba(255,93,93,.6); pointer-events:none; }
+  .inspector { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .inspector h3 { margin:2px 0 10px; font-size:14px; }
+  .frow { display:grid; grid-template-columns:1fr; gap:3px; margin:8px 0; }
+  .frow:has(input[type=range]) { grid-template-columns:1fr 64px; } .frow:has(input[type=range]) label { grid-column:1 / -1; }
+  .frow input[type=range] { min-width:0; } .frow input[type=number] { width:100%; }
+  #holdbar button { white-space:nowrap; }
+  .wavebox { background:#0f1114; border:1px solid var(--line); border-radius:8px; padding:6px 6px 4px; margin:4px 0 10px; }
+  .wavebox svg.wave { width:100%; height:auto; display:block; }
+  .wavebox .grid { stroke:#2c313a; stroke-width:1; } .wavebox text { fill:#7d8792; font-size:9px; font-family:system-ui, sans-serif; }
+  .wavebox .ln { fill:none; stroke-width:1.6; } .wavebox .m2 { stroke:#e6c36a; stroke-dasharray:4 3; }
+  .pick { position:relative; }
+  .pick-btn { width:100%; display:flex; align-items:center; gap:10px; text-align:left; }
+  .pick-btn span:first-child { flex:1; } .caret { color:var(--dim); }
+  .pick-menu { position:absolute; z-index:30; left:0; right:0; top:calc(100% + 4px); background:#232831; border:1px solid #39414f; border-radius:8px; padding:4px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  .pick-menu button { display:flex; width:100%; align-items:center; gap:10px; background:none; border:0; border-radius:5px; padding:6px 8px; text-align:left; }
+  .pick-menu button span { flex:1; } .pick-menu button:hover { background:#2f3745; } .pick-menu button.on { background:#26446e; }
+  .spark { flex:none; } .spark polyline { fill:none; stroke:#6aa8ff; stroke-width:1.5; stroke-linejoin:round; }
+  .hintwrap { margin:8px 0; } .hintwrap .frow { margin-bottom:2px; } .hint { font-size:11.5px; line-height:1.35; color:#8b949e; }
+  .btngroup { display:inline-flex; align-items:center; gap:6px; }
+  .mvclip { margin:0 0 10px; } #inspMv { width:100%; background:#0f1114; border-radius:6px; cursor:crosshair; touch-action:none; margin-top:4px; }
+  .mvgrid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .mvgrid > .card:last-child { grid-column:1 / -1; }
+  #mvView { width:100%; background:#0f1114; border-radius:6px; cursor:crosshair; touch-action:none; }
+  #mvGraph { background:#0f1114; width:100%; height:110px; border-radius:6px; }
+  #updbar { position:fixed; left:50%; transform:translateX(-50%); bottom:14px; z-index:40; display:flex; gap:12px; align-items:center; background:#1c2a44; border:1px solid var(--acc); border-radius:10px; padding:10px 14px; box-shadow:0 8px 24px rgba(0,0,0,.5); max-width:90vw; }
+  #updbar[hidden], #linkbar[hidden] { display:none; }
+  #linkbar, #holdbar { position:fixed; left:50%; transform:translateX(-50%); bottom:74px; z-index:41; display:flex; gap:12px; align-items:center; background:#5a1620; border:2px solid #ff5a6e; border-radius:10px; padding:14px 18px; box-shadow:0 8px 24px rgba(0,0,0,.6); max-width:90vw; font-size:16px; }
+  #toast { position:fixed; right:16px; bottom:14px; z-index:42; max-width:420px; background:#3a1a1a; border:1px solid var(--bad); border-radius:8px; padding:10px 14px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.5); cursor:pointer; }
+  #linkbar.ok { background:#143a26; border-color:#3ecf8e; }
+  .warnbox { border:1px solid #5a4720; background:#2a2416; color:#ffe7b5; border-radius:8px; padding:8px 10px; font-size:12px; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<div id="topbar">
+<header>
+  <h1>Kiiroo Control</h1>
+  <nav>
+    <button data-tab="tl" class="on">Timeline</button>
+    <button data-tab="motion">Motion</button>
+    <button data-tab="bp">Devices</button>
+    <button data-tab="lab">Test lab</button>
+    <button data-tab="logtab">Log &amp; results</button>
+  </nav>
+  <span id="bpState" class="pill">Intiface: off</span>
+  <span id="labState" class="pill">Bridge: off</span>
+  <span style="flex:1"></span>
+  <div class="devbox"><button id="devConnect" class="primary">Connect devices</button>
+  <span id="pbPill" class="pill">PowerBlow: –</span><span id="psPill" class="pill">PowerShot: –</span></div>
+  <button id="stopAll" title="Esc">STOP / RELEASE ALL (Esc)</button>
+</header>
+<div id="gbar">
+  <span class="grp"><label>Max suction</label><input id="limSuck" type="range" min="10" max="100" value="80" data-num><span>%</span></span>
+  <span class="grp"><label>Max vibration</label><input id="limVibe" type="range" min="10" max="100" value="100" data-num><span>%</span></span>
+  <span class="grp" id="live" title="What the page is sending now. An estimate from the commands sent: the PowerBlow reports no pressure, and the PowerShot doesn't report vibration started with its own button.">
+    <label>Suction</label><span id="mSuck" class="pill">released</span><span class="bar"><div id="mSuckBar"></div></span>
+    <button class="pill" id="suckClock" title="How long suction may last, and what happens then. Click to change it" aria-haspopup="dialog">auto-release</button>
+    <label>Motors</label><span class="bar"><div id="mA"></div></span><span class="bar"><div id="mB" style="background:#e6c36a"></div></span></span>
+</div>
+</div>
+
+<!-- ============================================================ TIMELINE -->
+<main id="tl" class="on">
+  <div class="tlbar">
+    <button id="tlPlay" class="good">▶ Play</button><button id="tlStop">■ Stop</button>
+    <label><input id="tlLoop" type="checkbox" checked> Loop</label>
+    <span id="tlTime" class="val">0.0 / 0.0 s</span>
+    <span class="sep"></span>
+    <button id="tlUndo" title="⌘Z">Undo</button><button id="tlRedo" title="⇧⌘Z">Redo</button>
+    <span class="sep"></span>
+    <select id="tlPreset"><option value="">Presets…</option></select>
+    <details class="menu" id="tlMenu"><summary>File ▾</summary><div>
+      <button id="tlOpen">Open…</button><button id="tlSave">Save…</button><input id="tlFile" type="file" accept=".json" hidden>
+      <select id="tlRecent" title="Automatic saves: one a minute while you edit, last 30 kept"><option value="">Recent…</option></select>
+      <hr><span class="small" title="Adds a Curve clip at the playhead. Suction: low positions release, high ones pump (pos 0 = full suction, the usual convention; flip it with Invert). Vibration: position becomes strength.">Import funscript to</span>
+      <button id="tlFsS">Suction lane…</button><button id="tlFsV">Vibration lane…</button><input id="tlFsFile" type="file" accept=".funscript,.json" hidden>
+      <hr><button id="tlClear">Clear timeline</button></div></details>
+    <span class="tlview"><label>Snap</label><select id="tlSnap"><option value="0">off</option><option value="100">0.1 s</option><option value="250" selected>0.25 s</option><option value="500">0.5 s</option><option value="1000">1 s</option></select>
+      <label>Zoom</label><input id="tlZoom" type="range" min="10" max="300" value="60"></span>
+  </div>
+  <div class="warnbox" id="tlWarn" hidden></div><div id="mVac" class="small" hidden></div>
+  <div class="tlwrap">
+    <aside class="palette" id="palette"></aside>
+    <div class="tlcenter">
+      <div class="tlheads"><div class="rh"></div>
+        <div class="lh"><div><b>Suction</b> <span class="small">PowerBlow</span></div>
+          <div class="vus"><div class="vuw"><div class="vu" id="vuS" title="Suction: estimated from the commands sent, the PowerBlow reports no pressure"><i class="lit"></i><i class="peak"></i></div><div class="cap" data-for="limSuck" role="slider" tabindex="0" aria-label="Max suction" aria-valuemin="10" aria-valuemax="100" title="Max suction: drag the line, or use the arrow keys"></div></div>
+            <div class="vuinfo"><span class="pill" id="tlSuck">released</span><button class="pill" id="tlClock" title="How long suction may last, and what happens then. Click to change it" aria-haspopup="dialog">auto-release</button><span class="small" data-max="limSuck"></span></div></div></div>
+        <div class="lh"><div><b>Vibration</b> <span class="small">PowerShot</span></div>
+          <div class="vus"><div class="vuw"><div class="vu" id="vuA" title="Motor 1"><i class="lit"></i><i class="peak"></i></div><div class="vu" id="vuB" title="Motor 2"><i class="lit"></i><i class="peak"></i></div><div class="cap" data-for="limVibe" role="slider" tabindex="0" aria-label="Max vibration" aria-valuemin="10" aria-valuemax="100" title="Max vibration: drag the line, or use the arrow keys"></div></div>
+            <div class="vuinfo"><span class="small" id="vuVV" title="Motor 1, then motor 2"></span><span class="small" data-max="limVibe"></span></div></div></div></div>
+      <div class="tlscroll" id="tlScroll"><div class="tlinner" id="tlInner">
+        <div class="ruler" id="tlRuler"></div>
+        <div class="lane" data-lane="suction"><div class="ghost"></div></div>
+        <div class="lane" data-lane="vibe"><div class="ghost"></div></div>
+        <div class="endmark" id="tlEnd"></div><div class="insmark" id="tlMark"></div><div class="playhead" id="tlHead"></div>
+      </div></div>
+    </div>
+    <aside class="inspector" id="insp"></aside>
+  </div>
+</main>
+
+<!-- ============================================================ MOTION -->
+<main id="motion">
+  <div class="mvgrid">
+    <div class="card"><h2>1. Source <span class="tip" tabindex="0" data-tip="Share a window, tab or screen, then drag a box on the picture around the part that moves. The yellow dot is the centre of the motion. For a window or screen, macOS asks Brave for Screen Recording permission (System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording); a Brave tab needs none. Frames are analysed in this page and go nowhere else.">i</span></h2>
+      <div class="row"><button id="mvPick" class="primary">Choose window or tab…</button><button id="mvStopCap">Stop sharing</button><span id="mvSrc" class="small">not sharing</span></div>
+      <canvas id="mvView" width="640" height="360"></canvas>
+      <div class="row small">Drag on the picture to set the detection box. <button id="mvFull">Whole picture</button><span id="mvFps"></span></div>
+    </div>
+    <div class="card"><h2>2. Detection</h2>
+      <div class="sub"><h3>What to follow</h3>
+        <div class="ctl"><label>Follow <span class="tip" tabindex="0" data-tip="Up/down: the output rises as the motion goes up the picture. Tick Invert if suction lands on the wrong end of the stroke. Amount: more movement gives more output, wherever it is.">i</span></label><select id="mvMode"><option value="y">Up/down position (stroking)</option><option value="x">Left/right position</option><option value="act">Amount of motion</option></select></div>
+        <div class="ctl"><label>Tracker <span class="tip" tabindex="0" data-tip="Centre of motion: where the changed pixels are. Image shift: how far the picture slid since the last frame, better for big objects that fill the box.">i</span></label><select id="mvTrack"><option value="centroid">Centre of motion</option><option value="shift">Image shift</option></select></div>
+        <div class="row"><label><input id="mvInvert" type="checkbox"> Invert</label></div></div>
+      <div class="sub"><h3>Tuning</h3>
+        <div class="ctl"><label for="mvSens">Sensitivity <span class="tip" tabindex="0" data-tip="How small a brightness change counts as motion. Turn it down if noise or lighting sets it off.">i</span></label><input id="mvSens" type="range" min="1" max="60" step="1" value="40" data-num><span class="unit"></span></div>
+        <div class="ctl"><label for="mvSmooth">Smoothing <span class="tip" tabindex="0" data-tip="Higher is steadier but lags further behind the picture.">i</span></label><input id="mvSmooth" type="range" min="0" max="500" step="10" value="80" data-num><span class="unit">ms</span></div>
+        <div class="ctl"><label for="mvRange">Auto-range <span class="tip" tabindex="0" data-tip="The largest and smallest movement in this many seconds become 100% and 0%. Shorter adapts faster when the stroke changes.">i</span></label><input id="mvRange" type="range" min="1" max="20" step="1" value="4" data-num><span class="unit">s</span></div>
+        <div class="row"><label>Let go after</label><input id="mvIdle" type="number" value="1.5" step="0.5" min="0.5"><label>s without motion</label><span class="tip" tabindex="0" data-tip="With nothing moving for this long, the output drops to 0, which releases the suction.">i</span></div></div>
+      <div class="sub"><h3>Signal <span class="tip" tabindex="0" data-tip="The last 10 seconds. Blue is the output, grey is before smoothing. With &quot;Suction follows motion&quot; ticked, the red band is the release zone and the green band the hold zone.">i</span></h3>
+        <canvas id="mvGraph" width="640" height="140"></canvas>
+        <div class="row"><span class="small">Output</span><div class="bar"><div id="mvOut"></div></div><span id="mvOutV" class="val">0%</span></div></div>
+    </div>
+    <div class="card"><h2>3. Use it <span class="small">live, when the timeline isn't playing</span> <span class="tip" tabindex="0" data-tip="Timeline &quot;Follow motion&quot; clips use the same signal, with their own settings.">i</span></h2>
+      <div class="subs">
+        <div class="sub suck"><h3>Suction <span class="small">PowerBlow</span></h3>
+          <div class="row"><label><input id="mvDriveS" type="checkbox"> Suction follows motion</label></div>
+          <div class="row"><label>Release below</label><input id="mvRel" type="number" value="15">%<label>hold below</label><input id="mvHold" type="number" value="35">%<span class="tip" tabindex="0" data-tip="A low signal opens the valve, the middle band holds the vacuum with the pump off, and anything above runs the pump.">i</span></div>
+          <div class="row"><label>Pump from</label><input id="mvMin" type="number" value="40">%<label>to</label><input id="mvMax" type="number" value="80">%</div></div>
+        <div class="sub vibe"><h3>Vibration <span class="small">PowerShot</span></h3>
+          <div class="row"><label><input id="mvDriveV" type="checkbox"> Vibration follows motion</label></div>
+          <div class="row"><label>From</label><input id="mvVlo" type="number" value="15">%<label>to</label><input id="mvVhi" type="number" value="90">%</div></div>
+        <div class="sub"><h3>Record <span class="tip" tabindex="0" data-tip="Adds the recorded output to the end of that timeline lane as a Curve clip, so a good passage can loop without the video.">i</span></h3>
+          <div class="row"><button id="mvRec">● Record</button><label>then add to</label><select id="mvRecLane"><option value="suction">Suction lane</option><option value="vibe">Vibration lane</option></select></div>
+          <span id="mvRecState" class="small"></span></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ============================================================ BUTTPLUG -->
+<main id="bp">
+  <div class="warnbox"><b>Unofficial software, not made or endorsed by Kiiroo. Use it entirely at your own risk.</b> Vacuum on the penis can bruise or blister. Start low, keep sessions short, keep a hand free.
+    <b>Esc</b> or the red button stops everything. With Direct output, <b>a short press of the PowerBlow's power button</b> does the same. If the Bluetooth link drops, the PowerBlow keeps its suction, and <b>neither its buttons nor switching it off releases it</b>. With Direct output the bridge reconnects and releases it by itself; if that takes too long, break the seal by hand.</div>
+  <div class="cols">
+    <div class="card dev suck"><h2 id="dPbHead">PowerBlow</h2>
+      <div id="dirPB"></div>
+      <div class="sub" id="devSettings"><h3>Suction time <span class="tip" tabindex="0" data-tip="For suction that runs by itself. Pumping by hand (the up button, Pump, Hold to pump) is never stopped or refused; the time counts from when you let go. When the limit is reached the pump stops. With auto-release on, the suction is also let go, and automatic suction is ignored during the rest. With it off, the vacuum stays until something releases it, and automatic pumping waits until then. Through Intiface the limit always releases, because Intiface cannot stop the pump without releasing. 5 s and 2 s are the rule the Tri_Player project uses.">i</span></h3>
+        <div class="row"><label><input id="suckLimit" type="checkbox" checked> Maximum suction time</label><input id="autoRelS" type="number" value="5" min="1" max="120"><label>s</label></div>
+        <div class="row"><label><input id="autoRel" type="checkbox" checked> Auto-release at the limit</label><label for="coolS">then rest</label><input id="coolS" type="number" value="2" min="0" max="30"><label>s</label></div></div>
+      <div id="dirBtn"></div>
+    </div>
+    <div class="col">
+      <div class="card dev vibe"><h2 id="dPsHead">PowerShot</h2>
+        <div id="dirPS"></div>
+        <div class="sub"><h3>Vibration range <span class="tip" tabindex="0" data-tip="The motors do not turn at low levels. With this on, 1–100% covers only the range where they do, so 4% is a gentle buzz instead of nothing. The start levels were measured in Test lab PS-1.">i</span></h3>
+          <div class="row"><label><input id="psScale" type="checkbox" checked> Scale vibration to working range</label></div>
+          <div class="row"><label>Motor 1 starts at</label><input id="psStart1" type="number" value="25" min="0" max="90"><label>Motor 2 at</label><input id="psStart2" type="number" value="35" min="0" max="90"></div></div>
+      </div>
+      <div class="card"><h2>Connection</h2>
+        <div class="row"><label>Output</label><select id="backend">
+          <option value="direct">Direct BLE (full control)</option><option value="intiface">Intiface / Buttplug</option></select><span class="tip" tabindex="0" data-tip="Direct: this page talks to the devices itself, through bridge.py. Intiface: through the Buttplug engine, which can only pump or fully release the PowerBlow.">i</span></div>
+        <div class="sub" id="bpOnly"><h3>Intiface <span class="tip" tabindex="0" data-tip="Mainline Intiface does not know the PowerBlow yet. Run the engine built from the PowerBlow PR branch (tools/bin/intiface-engine-powerblow, see README) and quit Intiface Central first.">i</span></h3>
+          <div class="row"><input id="bpUrl" type="text" value="ws://127.0.0.1:12345" size="26"></div>
+          <div class="row"><button id="bpConnect" class="primary">Connect</button><button id="bpDisconnect">Disconnect</button>
+            <button id="bpScan">Scan</button><button id="bpStopScan">Stop scan</button><span id="bpScanState" class="small"></span></div></div>
+      </div>
+    </div>
+  </div>
+  <div id="devices" class="grid" style="margin-top:14px"></div>
+
+</main>
+
+<!-- ============================================================ LAB -->
+<main id="lab">
+  <div class="warnbox">Test lab talks to the devices directly through <code>bridge.py</code> (raw GATT writes). A device can only be connected to one thing:
+    disconnect it in Intiface (or stop the engine) first. Suction writes over 4 s are refused unless you allow them.</div>
+  <div class="grid">
+    <div class="card">
+      <h2>Bridge and device <span id="simPill" class="pill" style="display:none">SIMULATED</span></h2>
+      <div class="row"><button id="labPB" class="primary">Connect PowerBlow</button><button id="labPS" class="primary">Connect PowerShot</button><button id="labDisc">Disconnect</button><button id="labScan">Scan</button><span id="labFound" class="small"></span>
+        <span class="small">Connected:</span><span id="labDev" class="pill">none</span><span id="simVac" class="small"></span></div>
+      <div class="row"><label><input id="labResp" type="checkbox" checked> write with response</label>
+        <label><input id="labLong" type="checkbox"> allow suction over 4 s</label>
+        <label id="autoRateL" style="display:none"><input id="autoRate" type="checkbox"> auto-rate from simulated vacuum</label></div>
+      <details class="help"><summary>What the last connected device exposes (GATT table)</summary>
+      <div style="max-height:220px;overflow:auto"><table id="gatt"><tr><th>service</th><th>char</th><th>properties</th></tr></table></div></details>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>Experiments: check the assumptions</h2>
+    <div class="warnbox">The experiments and the raw GATT console <b>ignore the suction time limit</b>.</div>
+    <p class="small">Each step asks for a quick rating at the bottom of the screen. Results go to the Log &amp; results tab.</p>
+    <div id="exps"></div>
+  </div>
+  <details class="card fold">
+      <summary>Raw commands (advanced)</summary>
+      <div class="row"><label>char</label><input id="rawChar" type="text" value="1401" size="6"><label>hex</label><input id="rawHex" type="text" value="80 14" size="18">
+        <button id="rawWrite">Write</button><button id="rawRead">Read</button><button id="rawNotify">Subscribe</button></div>
+      <h3>PowerBlow quick actions</h3>
+      <div class="row"><label>suck level</label><input id="qLvl" type="number" value="200"><label>ms</label><input id="qMs" type="number" value="1000">
+        <button id="qSuck">Suck</button><button id="qOff">Pump off (00 01)</button></div>
+      <div class="row"><label>release int</label><input id="qRi" type="number" value="255"><label>ms</label><input id="qRms" type="number" value="100">
+        <button id="qRel">Release burst</button><button id="qClose">Close valve (00 04)</button><button id="qOC">Open/close (ms above)</button></div>
+      <div class="row"><button id="qInit">Init (1902 ← 00 32 00 00 00)</button><button id="qDump" class="danger">Full release</button>
+        <label>LED</label><input id="qLed" type="color" value="#ff0000"><button id="qLedGo">Set LED</button></div>
+      <h3>PowerShot quick actions</h3>
+      <div class="row"><label>M1</label><input id="qM1" type="number" value="50"><label>M2</label><input id="qM2" type="number" value="50"><label>B5</label><input id="qB5" type="text" value="00" size="3">
+        <button id="qMot">Run</button><button id="qStop">Stop (zero packet)</button><button id="qStop1">Stop (00)</button></div>
+      <div class="row"><button id="qBat">Read battery</button><button id="qFw">Read firmware</button></div>
+    </details>
+</main>
+
+<!-- ============================================================ LOG -->
+<main id="logtab">
+  <div class="grid">
+    <div class="card"><h2>Results <button id="expCsv">Export results CSV</button><button id="expJson">Export everything (JSON)</button></h2>
+      <div style="max-height:420px;overflow:auto"><table id="results"><tr><th>time</th><th>experiment</th><th>step</th><th>answer</th></tr></table></div></div>
+    <div class="card"><h2>Event log <button id="clearLog">Clear</button></h2><div id="log"></div></div>
+  </div>
+</main>
+
+<div id="relPop" role="dialog" aria-label="Suction time" hidden>
+  <div class="row"><label><input id="relLim" type="checkbox"> <b>Maximum suction time</b></label><input id="relS" type="number" min="1" max="120" aria-label="Maximum suction time, seconds"><label>s</label></div>
+  <div class="row"><label><input id="relOn" type="checkbox"> <b>Auto-release</b> at the limit</label></div>
+  <div class="row" id="relRest"><label for="relCool">then rest for</label><input id="relCool" type="number" min="0" max="30"><label>s</label></div>
+  <div class="small" id="relNote"></div>
+</div>
+<div id="tipbox" role="tooltip" hidden></div>
+<div id="toast" hidden role="status" title="Click to hide. Everything is in the Log &amp; results tab."></div>
+<div id="holdbar" hidden role="alert"><span id="holdMsg"></span><button id="holdRel" class="danger">Release now</button><button id="holdKeep">Remind me in a minute</button></div>
+<div id="linkbar" hidden role="alert"><span id="linkMsg"></span><button id="linkOk">OK</button></div>
+<div id="updbar" hidden><span id="updMsg"></span><button id="updNow" class="primary">Reload now (stops everything)</button></div>
+<div id="ratebar"><div class="q" id="rateQ"></div><div class="row" id="rateBtns"></div></div>
+
+<script src="vendor/buttplug-5.0.2.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+// Timers run in a Web Worker: browsers throttle main-thread timers in hidden tabs
+// (down to about once a minute after a few minutes), which would stall the safety
+// watchdog and the timeline while a video plays in another tab.
+const TICK = new Worker(URL.createObjectURL(new Blob([`const t = {};
+onmessage = (e) => { const m = e.data;
+  if (m.op === "sleep") setTimeout(() => postMessage({ id: m.id }), m.ms);
+  else if (m.op === "every") t[m.id] = setInterval(() => postMessage({ id: m.id }), m.ms);
+  else if (m.op === "clear") { clearInterval(t[m.id]); delete t[m.id]; } };`], { type: "text/javascript" })));
+const tickCbs = new Map(); let tickId = 0;
+TICK.onmessage = (e) => { const f = tickCbs.get(e.data.id); if (f) f(); };
+const sleep = (ms) => new Promise((r) => { const id = ++tickId; tickCbs.set(id, () => { tickCbs.delete(id); r(); }); TICK.postMessage({ op: "sleep", id, ms }); });
+const every = (ms, fn) => { const id = ++tickId; tickCbs.set(id, fn); TICK.postMessage({ op: "every", id, ms }); return id; };
+const cancelEvery = (id) => { TICK.postMessage({ op: "clear", id }); tickCbs.delete(id); };
+const T0 = performance.now();
+const now = () => +(performance.now() - T0).toFixed(1);
+const events = [];      // every log line
+const results = (() => { try { return JSON.parse(localStorage.getItem("kiiroo.lab.v1") || "[]"); } catch (_) { return []; } })();     // experiment answers, kept across reloads
+
+function log(kind, msg, data) {
+  const e = { t: now(), kind, msg, ...(data || {}) };
+  events.push(e);
+  const el = $("log");
+  el.textContent += `${String(e.t).padStart(9)} ${kind.padEnd(8)} ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+  if (/error$|refused$/.test(kind)) toast(msg);    // problems used to show only in the Log tab
+}
+let toastN = 0;
+function toast(msg) {
+  const n = ++toastN; $("toast").textContent = msg.trim(); $("toast").hidden = false;
+  sleep(7000).then(() => { if (n === toastN) $("toast").hidden = true; });
+}
+$("toast").onclick = () => { $("toast").hidden = true; };
+// Number boxes that drive safety or motor levels. While one is being typed in, and when it is left empty,
+// the last finished value stays in force: otherwise "15" acts as 1 s halfway through, and empty as 0.
+const numLast = {};
+function num(id, dflt, commit = false) {
+  const el = $(id), keep = numLast[id] ?? dflt;
+  if (!commit && document.activeElement === el) return keep;
+  const v = el.value.trim() === "" ? NaN : +el.value;
+  return numLast[id] = Number.isFinite(v) ? Math.max(+el.min, Math.min(+el.max, v)) : keep;
+}
+for (const [id, d] of [["autoRelS", 5], ["coolS", 2], ["psStart1", 25], ["psStart2", 35]]) $(id).addEventListener("change", () => { $(id).value = num(id, d, true); });
+// Every slider marked data-num gets a box beside it for typing the exact value. data-div: the box shows
+// value / div (ms shown as s). A typed value counts on Enter or when you leave the box. data-live marks sliders that
+// drive a motor at once: there only Enter or the arrows count, and leaving the box or Esc drops what was typed,
+// so clicking STOP or somewhere else can never start a motor.
+function numBoxes(root) {
+  root.querySelectorAll("input[type=range][data-num]").forEach((r) => {
+    if (r.syncNum) return;
+    const div = +r.dataset.div || 1, live = "live" in r.dataset, n = document.createElement("input");
+    let typed = false;
+    n.type = "number"; n.className = "nb"; n.min = r.min / div; n.max = r.max / div; n.step = (r.step || 1) / div; n.disabled = r.disabled;
+    n.setAttribute("aria-label", (r.closest(".ctl, .grp, .row")?.querySelector("label")?.textContent || "value").replace(/ i$/, "").trim());
+    if (live) n.title = "Press Enter to apply";
+    r.syncNum = () => { if (!typed) n.value = +(r.value / div).toFixed(2); };
+    const apply = () => {
+      if (!typed) return;
+      const v = n.value.trim() === "" ? NaN : +n.value; typed = false;
+      if (Number.isFinite(v)) { r.value = Math.round(v * div * 1000) / 1000; for (const e of ["input", "change"]) r.dispatchEvent(new Event(e, { bubbles: true })); }
+      r.syncNum();
+    };
+    n.addEventListener("input", (e) => { typed = true; if (live && !e.inputType) apply(); });    // no inputType: the arrows
+    n.addEventListener("change", () => { if (!live) apply(); });
+    n.addEventListener("blur", () => { typed = false; r.syncNum(); });
+    n.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); else if (e.key === "Escape") { typed = false; r.syncNum(); } });
+    r.addEventListener("input", r.syncNum);
+    r.after(n); r.syncNum();
+  });
+}
+numBoxes(document);
+// (i) tips: one floating box, so it is never cut off by a card or the window edge. Hover, or focus with Tab.
+const tipOf = (e) => e.target.closest?.(".tip");
+function showTip(el) {
+  const b = $("tipbox"); b.hidden = !el; if (!el) return;
+  b.textContent = el.dataset.tip;
+  const r = el.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+  b.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  b.style.top = (r.bottom + h + 14 > innerHeight ? r.top - h - 8 : r.bottom + 8) + "px";
+}
+for (const ev of ["pointerover", "focusin"]) document.addEventListener(ev, (e) => showTip(tipOf(e)));
+document.addEventListener("focusout", () => showTip(null));
+document.addEventListener("scroll", () => showTip(null), true);
+// A tip inside a <label> or <summary> must not tick the box or fold the section.
+document.addEventListener("click", (e) => { if (tipOf(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+const span = (s) => s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
+function pill(el, text, cls) { el.textContent = text; el.className = "pill " + (cls || ""); }
+
+// ------------------------------------------------------------------ tabs, stop-all
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll("main").forEach((m) => m.classList.toggle("on", m.id === b.dataset.tab));
+});
+async function stopAll(why = "stop button") {
+  log("STOP", why);
+  timeline.halt(); motion.stopDrive(); direct.stop(); drive.clearQueues();
+  drive.fullVentUntil = performance.now() + 12750;   // the bridge's full release (ff ff) opens the valve for 12.75 s
+  safety.suckSince = null;   // released: the time-under-suction clock starts again with the next pump
+  lab.abort = true; rate.cancel();
+  drive.state = { suck: "released", level: 0, a: 0, b: 0 }; drive.meter();
+  await Promise.allSettled([bp.stopAll(), lab.releaseNow()]);
+}
+$("stopAll").onclick = () => stopAll();
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") stopAll("Esc key"); });
+// A tick box clicked with the mouse gives the keyboard back, so Space plays the timeline instead of
+// unticking it. (detail is 0 when it was toggled from the keyboard: then focus stays.)
+document.addEventListener("click", (e) => { if (e.detail > 0 && e.target.type === "checkbox") e.target.blur(); });
+// Closing or manually reloading the page releases the devices; an automatic update reload doesn't (see js/live.js).
+window.addEventListener("beforeunload", () => { if (live.reloading) return; try { lab.send({ op: "release" }); } catch (_) {} });
+
+// ------------------------------------------------------------------ rating bar
+const rate = {
+  resolve: null,
+  ask(question, options) {
+    return new Promise((resolve) => {
+      if (lab.sim && $("autoRate").checked && options === RATING) {
+        const v = Math.max(0, Math.min(10, Math.round((lab.simVac || 0) / 6)));
+        log("rating", `${question} → auto ${v} (simulated)`); resolve(String(v)); return;
+      }
+      this.resolve = resolve;
+      $("rateQ").textContent = question;
+      const box = $("rateBtns"); box.innerHTML = "";
+      for (const o of options) { const b = document.createElement("button"); b.textContent = o; b.onclick = () => this.answer(o); box.appendChild(b); }
+      const skip = document.createElement("button"); skip.textContent = "can't tell"; skip.onclick = () => this.answer("?"); box.appendChild(skip);
+      $("ratebar").classList.add("on");
+    });
+  },
+  answer(v) { $("ratebar").classList.remove("on"); const r = this.resolve; this.resolve = null; if (r) r(String(v)); },
+  cancel() { if (this.resolve) this.answer("cancelled"); },
+};
+const RATING = ["0","1","2","3","4","5","6","7","8","9","10"];
+const YESNO = ["yes", "no", "weak"];
+
+// ================================================================== BUTTPLUG MODE
+// Suction safety state shared by every output path: time under suction and the rest after an auto-release.
+const HOLD_WARN_S = 60;   // time under suction before the red reminder appears
+const safety = { suckSince: null, cooling: false, warnAt: HOLD_WARN_S, stoppedAt: null,
+  // Pumping by hand (the device's up button, Pump, Hold to pump) is never refused, stopped or timed: the person
+  // doing it is the limit. handUntil is when that run ends; the time limit counts from there, for suction left on.
+  handUntil: 0,
+  from() { return this.suckSince === null ? null : Math.max(this.suckSince, this.handUntil); },
+  time() { return this.suckSince === null ? 0 : Math.max(0, performance.now() - this.from()) / 1000; },   // seconds that count towards the limit
+  hand(ms) { this.handUntil = performance.now() + ms; },
+  handEnd() { this.handUntil = Math.min(this.handUntil, performance.now()); },
+  over() { return $("suckLimit").checked && this.suckSince !== null && this.time() >= num("autoRelS", 5); },
+  // No automatic pumping while resting, nor past the time limit until something releases the suction.
+  blocked() { return this.cooling || this.over(); },
+};
+
+const bp = {
+  client: null, devs: new Map(), lastSuckLevel: 0, nudge: 1,
+  limSuck: () => +$("limSuck").value / 100,
+  limVibe: () => +$("limVibe").value / 100,
+  async connect(quiet = false) {
+    if (this.client && this.client.connected) return true;
+    this.client = new buttplug.ButtplugClient("Kiiroo Control UI");
+    this.client.on("deviceadded", (d) => this.added(d));
+    this.client.on("deviceremoved", (d) => this.removed(d));
+    this.client.on("scanningfinished", () => { $("bpScanState").textContent = "scan finished"; });
+    this.client.on("disconnect", () => { pill($("bpState"), "Intiface: off", "bad"); log("bp", "disconnected"); this.devs.clear(); $("devices").innerHTML = ""; drive.onDevices(); });
+    try {
+      await this.client.connect(new buttplug.ButtplugBrowserWebsocketClientConnector($("bpUrl").value));
+      pill($("bpState"), "Intiface: on", "ok"); log("bp", "connected to " + $("bpUrl").value);
+      for (const d of this.client.devices.values()) this.added(d);
+      return true;
+    } catch (e) { pill($("bpState"), "Intiface: error", "bad"); if (!quiet) log("error", "Intiface connect: " + e.message + " (retrying)"); return false; }
+  },
+  async disconnect() { try { await this.client?.disconnect(); } catch (_) {} },
+  async scan(on) {
+    try { if (on) { await this.client.startScanning(); $("bpScanState").textContent = "scanning…"; } else { await this.client.stopScanning(); $("bpScanState").textContent = ""; } }
+    catch (e) { log("error", "scan: " + e.message); }
+  },
+  async stopAll() {
+    if (!this.client || !this.client.connected) return;
+    for (const d of this.devs.values()) if (d.kind === "powerblow") await this.setSuck(d, 0, "stop");
+    try { await this.client.stopAllDevices(); } catch (e) { log("error", "stopAllDevices: " + e.message); }
+    safety.suckSince = null;
+  },
+  feat(dev, type) { for (const f of dev.features.values()) if (f.hasOutput(type)) return f; return null; },
+  feats(dev, type) { return [...dev.features.values()].filter((f) => f.hasOutput(type)); },
+  kindOf(dev) {
+    const n = dev.name.toLowerCase();
+    if (n.includes("powerblow")) return "powerblow";
+    if (n.includes("powershot")) return "powershot";
+    return "generic";
+  },
+  added(dev) {
+    if (this.devs.has(dev.index)) return;
+    const d = { dev, kind: this.kindOf(dev), el: null };
+    this.devs.set(dev.index, d);
+    log("bp", `device added: ${dev.name} (#${dev.index}, ${d.kind}); features: ` +
+      [...dev.features.values()].map((f) => `${f.index}:${f.featureDescriptor || ""}[${[...f.outputs.keys(), ...f.inputs.keys()].join(",")}]`).join(" "));
+    d.el = this.card(d); $("devices").appendChild(d.el);
+    drive.onDevices();
+  },
+  removed(dev) { const d = this.devs.get(dev.index); if (d?.el) d.el.remove(); this.devs.delete(dev.index); log("bp", "device removed: " + dev.name); drive.onDevices(); },
+  async out(feature, type, value) {
+    try { await feature.runOutput(buttplug.DeviceOutputCommand.createValue(type, Math.round(value))); log("out", `${type} f${feature.index} = ${Math.round(value)}`); }
+    catch (e) { log("error", `${type} f${feature.index}: ${e.message}`); }
+  },
+  // PowerBlow: level 0 = release; same value twice is dropped by the engine, so nudge.
+  async setSuck(d, level, why = "", hand = false) {
+    const f = this.feat(d.dev, "Constrict"); if (!f) return;
+    const [lo, hi] = f.output("Constrict").valueRange;
+    if (level > 0) {
+      if (!hand && safety.blocked()) { log("safety", safety.cooling ? "resting after auto-release; suction ignored" : "time limit reached; suction ignored until a release"); return; }
+      const cap = Math.floor(hi * this.limSuck());
+      level = Math.max(lo + 1, Math.min(level, cap));
+      if (level === this.lastSuckLevel) {          // engine drops repeats: step 1 down at the cap, else alternate
+        level = level + this.nudge > cap ? level - 1 : Math.max(lo + 1, level + this.nudge); this.nudge = -this.nudge;
+      }
+      if (!safety.suckSince) safety.suckSince = performance.now();
+    } else { safety.suckSince = null; safety.handUntil = 0; }
+    this.lastSuckLevel = level;
+    await this.out(f, "Constrict", level);
+    if (why) log("pb", why);
+    if (d.ui) d.ui.lvl.textContent = level ? `pumping @ ${level}` : "released";
+  },
+  async setVibe(d, idx, pct) {
+    const fs = this.feats(d.dev, "Vibrate"); const f = fs[idx]; if (!f) return;
+    const [, hi] = f.output("Vibrate").valueRange;
+    await this.out(f, "Vibrate", drive.motorLevel(idx, pct / 100) / 100 * hi);
+  },
+  async battery(d) {
+    try { const v = await d.dev.battery(); log("bp", `${d.dev.name} battery: ${v}`); if (d.ui) d.ui.bat.textContent = `battery ${v}`; direct.battery[d.kind] = Math.round(v <= 1 ? v * 100 : v); drive.onDevices(); }
+    catch (e) { log("error", "battery: " + e.message); }
+  },
+  card(d) {
+    const el = document.createElement("div"); el.className = "card";
+    const h = document.createElement("h2"); h.innerHTML = `${d.dev.name} <span class="pill">#${d.dev.index}</span>`; el.appendChild(h);
+    const bat = document.createElement("span"); bat.className = "pill"; bat.textContent = "battery ?"; h.appendChild(bat);
+    const bb = document.createElement("button"); bb.textContent = "Read battery"; bb.onclick = () => this.battery(d); h.appendChild(bb);
+    d.ui = { bat };
+    if (d.kind === "powerblow") {
+      const f = this.feat(d.dev, "Constrict"); const [, hi] = f ? f.output("Constrict").valueRange : [0, 255];
+      el.insertAdjacentHTML("beforeend", `
+        <div class="row"><label>Suction level</label><input type="range" min="1" max="${hi}" value="${Math.round(hi * .5)}" class="lvl"><span class="val lv"></span></div>
+        <div class="row"><button class="go primary">Pump to level</button><button class="again">Pump again</button>
+          <button class="hold">Hold to pump</button><button class="rel danger">Release</button><span class="pill st">released</span></div>
+        <div class="row small">Accumulated suction: <span class="acc">0.0</span> s</div>`);
+      const lvl = el.querySelector(".lvl"), lv = el.querySelector(".lv");
+      const show = () => lv.textContent = `${lvl.value} (${Math.round(lvl.value / hi * 100)}%)`; lvl.oninput = show; show();
+      d.ui.lvl = el.querySelector(".st"); d.ui.acc = el.querySelector(".acc");
+      el.querySelector(".go").onclick = () => { safety.hand(0); this.setSuck(d, +lvl.value, "", true); };
+      el.querySelector(".again").onclick = () => { this.lastSuckLevel = +lvl.value; safety.hand(0); this.setSuck(d, +lvl.value, "re-pump (nudged)", true); };
+      const hb = el.querySelector(".hold");
+      hb.onpointerdown = (e) => { hb.setPointerCapture(e.pointerId); safety.hand(3600000); this.setSuck(d, +lvl.value, "hold-to-pump down", true); };
+      hb.onpointerup = hb.onpointercancel = () => safety.handEnd();   // the time limit counts from here. Like the manual's up-arrow: vacuum stays when you let go
+      el.querySelector(".rel").onclick = () => this.setSuck(d, 0, "release");
+    } else if (d.kind === "powershot" || this.feats(d.dev, "Vibrate").length) {
+      const n = this.feats(d.dev, "Vibrate").length;
+      let html = `<div class="row"><label><input type="checkbox" class="link" checked> link motors</label><button class="stop danger">Stop</button></div>`;
+      for (let i = 0; i < n; i++) html += `<div class="row"><label>Motor ${i + 1}</label><input type="range" min="0" max="100" value="0" class="m" data-i="${i}" data-num data-live><span>%</span></div>`;
+      el.insertAdjacentHTML("beforeend", html);
+      numBoxes(el);
+      const sliders = [...el.querySelectorAll(".m")];
+      let pend = null;
+      const send = () => { if (pend) return; pend = setTimeout(async () => { pend = null; for (const s of sliders) await this.setVibe(d, +s.dataset.i, +s.value); }, 60); };
+      sliders.forEach((s) => s.oninput = () => {
+        if (el.querySelector(".link").checked) sliders.forEach((o) => o.value = s.value);
+        sliders.forEach((o) => o.syncNum()); send();
+      });
+      el.querySelector(".stop").onclick = async () => { sliders.forEach((o) => { o.value = 0; o.syncNum(); }); await d.dev.stop(); log("bp", "stop " + d.dev.name); };
+      d.ui.sliders = sliders;
+    }
+    // Generic: every other output type gets a slider, so nothing the engine exposes is hidden.
+    for (const f of d.dev.features.values()) for (const [type, o] of f.outputs) {
+      if ((d.kind === "powerblow" && type === "Constrict") || type === "Vibrate") continue;
+      if (type === "HwPositionWithDuration") continue;
+      const row = document.createElement("div"); row.className = "row";
+      row.innerHTML = `<label>${type} f${f.index}</label><input type="range" min="${o.valueRange[0]}" max="${o.valueRange[1]}" value="${o.valueRange[0]}"><span class="val">${o.valueRange[0]}</span>`;
+      const r = row.querySelector("input"); r.onchange = () => { row.querySelector(".val").textContent = r.value; this.out(f, type, +r.value); };
+      el.appendChild(row);
+    }
+    return el;
+  },
+  pb() { for (const d of this.devs.values()) if (d.kind === "powerblow") return d; return null; },
+  ps() { for (const d of this.devs.values()) if (d.kind === "powershot" || (d.kind === "generic" && this.feats(d.dev, "Vibrate").length)) return d; return null; },
+};
+// Safety watchdog: time under suction, auto-release and rest. Covers both outputs.
+every(200, async () => {
+  const s = safety.suckSince ? (performance.now() - safety.suckSince) / 1000 : 0;
+  const d = bp.pb(); if (d?.ui?.acc) d.ui.acc.textContent = s.toFixed(1);
+  // Intiface can't stop the pump without releasing, so there the limit always releases.
+  const limit = $("suckLimit").checked, auto = limit && ($("autoRel").checked || drive.backend !== "direct"), lim = num("autoRelS", 5), t = safety.time(), left = Math.max(0, lim - t).toFixed(1);
+  const byHand = s > 0 && performance.now() < safety.handUntil;
+  for (const el of [$("suckClock"), $("tlClock")]) pill(el, byHand ? `by hand, ${span(s)}` : safety.cooling && !s ? "resting" : !s ? (auto ? `auto-release ${lim} s` : limit ? `max ${lim} s, no release` : "no time limit") : auto ? `releases in ${left} s` : !limit ? `suction ${span(s)}` : t < lim ? `pump stops in ${left} s` : `limit reached, ${span(s)}`,
+    byHand ? "ok" : safety.cooling && !s ? "warn" : !s ? (auto ? "" : "warn") : (limit ? lim - t <= 1 : s >= 5) ? (!auto && (s >= HOLD_WARN_S || (limit && t >= lim)) ? "bad" : "warn") : "ok");   // yellow for the last second
+  // Forgotten suction: with no limit, a long one or auto-release off, nothing else ends it.
+  const real = s > 0 && (drive.hasPB() || lab.kinds.has("powerblow"));
+  if (!real) safety.warnAt = HOLD_WARN_S;
+  else if (s >= safety.warnAt) $("holdMsg").textContent = `The PowerBlow has been under suction for ${span(s)}.`;
+  $("holdbar").hidden = !(real && s >= safety.warnAt);
+  document.title = (real ? `● Suction ${span(Math.floor(s)).replace(".0", "")} · ` : "") + "Kiiroo Control";
+  if (auto && safety.suckSince && t >= lim) {
+    log("safety", `auto-release after ${t.toFixed(1)} s of suction`);
+    drive.clearQueues();
+    drive.release("auto-release (safety)", 1500);
+    if (drive.backend === "direct" && d) await bp.setSuck(d, 0);   // belt and braces if both paths hold a device
+    if (drive.backend === "intiface" && lab.kinds.has("powerblow")) lab.send({ op: "release" });
+    safety.suckSince = null;
+    safety.stoppedAt = null;
+    safety.cooling = true; sleep(num("coolS", 2) * 1000).then(() => { safety.cooling = false; log("safety", "rest over"); });
+  } else if (limit && !auto && safety.suckSince && t >= lim && safety.stoppedAt !== safety.from()) {
+    // Once per stretch of suction: stop the pump, keep the vacuum. safety.over() refuses further pumping.
+    safety.stoppedAt = safety.from();
+    log("safety", `time limit: pump stopped after ${t.toFixed(1)} s; the suction stays until released (auto-release is off)`);
+    drive.suckChan.clear();
+    if (drive.state.suck !== "released") drive.hold("time limit: pump off"); else drive.suckChan.push({ kind: "hold", why: "time limit: pump off" });
+  }
+});
+
+$("bpConnect").onclick = () => bp.connect();
+$("bpDisconnect").onclick = () => bp.disconnect();
+$("bpScan").onclick = () => bp.scan(true);
+$("bpStopScan").onclick = () => bp.scan(false);
+// Clicking an auto-release label opens a small box to change it in place. It edits the Devices tab's own fields,
+// so there is one setting. A typed number counts on Enter, the arrows or leaving the box; Esc drops it (and stops everything).
+const REL = [["relLim", "suckLimit"], ["relS", "autoRelS"], ["relOn", "autoRel"], ["relCool", "coolS"]];
+const relShow = () => { for (const [a, b] of REL) { if ($(b).type === "checkbox") $(a).checked = $(b).checked; else $(a).value = $(b).value; }
+  const l = $("suckLimit").checked, direct = drive.backend === "direct", r = $("autoRel").checked || !direct;
+  // Without a limit there is nothing for auto-release to act on. The time stays editable, so it can be set before switching on.
+  for (const [id, on] of [["relOn", l && direct], ["autoRel", l && direct], ["relCool", l && r], ["coolS", l && r]]) $(id).disabled = !on;
+  $("relNote").textContent = !l ? "No limit: suction lasts until something releases it." : r ? "At the limit the pump stops and the suction is released. Pumping by hand is never limited: time counts from when you let go." : "At the limit the pump stops, but the suction stays until you release it. Pumping by hand is never limited: time counts from when you let go.";
+};
+for (const id of ["suckLimit", "autoRel", "autoRelS", "coolS", "backend"]) for (const e of ["input", "change"]) $(id).addEventListener(e, () => relShow());   // input: also when saved settings are put back
+const relClose = () => { relShow(); $("relPop").hidden = true; };
+for (const [a, b] of REL) $(a).addEventListener("change", () => {
+  if ($(b).type === "checkbox") $(b).checked = $(a).checked; else $(b).value = $(a).value;
+  for (const e of ["input", "change"]) $(b).dispatchEvent(new Event(e, { bubbles: true }));
+  relShow();   // shows the value after limits
+});
+for (const id of ["suckClock", "tlClock"]) $(id).onclick = () => {
+  const p = $("relPop"); if (!p.hidden) return relClose();
+  relShow(); p.hidden = false;
+  const r = $(id).getBoundingClientRect();
+  p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, r.left)) + "px";
+  p.style.top = (r.bottom + p.offsetHeight + 14 > innerHeight ? r.top - p.offsetHeight - 6 : r.bottom + 6) + "px";
+  $("relS").focus(); $("relS").select();
+};
+document.addEventListener("pointerdown", (e) => { if (!$("relPop").hidden && !e.target.closest("#relPop, #suckClock, #tlClock")) { document.activeElement?.blur(); relClose(); } }, true);
+$("relPop").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.type === "number") { e.target.blur(); relClose(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("relPop").hidden) relClose(); }, true);
+// The two times are remembered between sessions. On/off is not: a new session always starts with both on.
+try { const v = JSON.parse(localStorage.getItem("kiiroo.release.v1") || "{}"); for (const id of ["autoRelS", "coolS"]) if (Number.isFinite(v[id])) { $(id).value = v[id]; num(id, v[id], true); } } catch (_) {}
+for (const id of ["autoRelS", "coolS"]) $(id).addEventListener("change", () => localStorage.setItem("kiiroo.release.v1", JSON.stringify({ autoRelS: +$("autoRelS").value, coolS: +$("coolS").value })));
+// The File menu closes after a choice or a click elsewhere.
+document.addEventListener("click", (e) => { const m = $("tlMenu"); if (m.open && (!m.contains(e.target) || e.target.tagName === "BUTTON")) m.open = false; });
+$("tlRecent").addEventListener("change", () => { $("tlMenu").open = false; });
+$("holdRel").onclick = () => stopAll("suction reminder: release");
+$("holdKeep").onclick = () => { if (safety.suckSince) safety.warnAt = (performance.now() - safety.suckSince) / 1000 + 60; $("holdbar").hidden = true; };
+for (const id of ["limSuck", "limVibe"]) { $(id).oninput = () => { if (direct.show) direct.show(); showCap(id);
+  // Lowering the limit must act at once: a steady vibration isn't sent again by itself.
+  if (id === "limVibe" && (drive.state.a > 0 || drive.state.b > 0)) drive.vibe(drive.state.a, drive.state.b, true); }; }
+// The limit lines on the timeline's meters. They set the same Max sliders the other tabs show in the top bar.
+function showCap(id) {
+  const v = $(id).value, el = document.querySelector(`.cap[data-for="${id}"]`);
+  el.style.setProperty("--c", v + "%"); el.setAttribute("aria-valuenow", v);
+  document.querySelector(`[data-max="${id}"]`).textContent = `max ${v}%`;
+}
+document.querySelectorAll(".cap").forEach((el) => {
+  const id = el.dataset.for, set = (v) => { $(id).value = Math.round(v); $(id).dispatchEvent(new Event("input")); };   // the slider clamps to 10-100
+  el.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); el.classList.add("drag");
+    const y0 = e.clientY, v0 = +$(id).value, h = el.parentElement.getBoundingClientRect().height;
+    el.onpointermove = (m) => set(v0 + (y0 - m.clientY) / h * 100);   // relative, so grabbing the line never makes it jump
+    el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; el.classList.remove("drag"); };
+  };
+  el.onkeydown = (e) => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (d) { e.preventDefault(); e.stopPropagation(); set(+$(id).value + d); }   // not a clip nudge
+  };
+  showCap(id);
+});
+
+// ================================================================== TEST LAB (bridge)
+// A Bluetooth link that dropped by itself (Direct output). The bridge reconnects and releases; the page
+// stops everything, so nothing pumps again by itself afterwards, and says what is going on.
+const link = {
+  lost: new Set(),
+  show(text, ok) { $("linkMsg").textContent = text; $("linkbar").className = ok ? "ok" : ""; $("linkOk").hidden = !ok; $("linkbar").hidden = false; },
+  onLost(kind) {
+    this.lost.add(kind);
+    if (kind === "powerblow") {
+      stopAll("PowerBlow link lost");
+      this.show("PowerBlow: Bluetooth lost. It may still hold suction. Reconnecting to release it… If it takes too long, break the seal by hand.");
+    } else if (!this.lost.has("powerblow")) this.show("PowerShot: Bluetooth lost. Reconnecting…");
+  },
+  onConnected(m) {
+    this.lost.delete(m.kind);
+    if (m.restored) return;
+    // The bridge has just released it or stopped its motors: start from that state.
+    if (m.kind === "powershot") { drive.state.a = drive.state.b = 0; drive.meter(); }
+    else { drive.valveMaybeOpen = true; drive.fullVentUntil = performance.now() + 12750; }
+    if (this.lost.size) return;
+    if (m.recovered) this.show(m.kind === "powerblow" ? `PowerBlow reconnected after ${m.after_s} s and told to release fully. Nothing restarts by itself.` : `PowerShot reconnected after ${m.after_s} s.`, true);
+    else $("linkbar").hidden = true;
+  },
+  onFailed(kind) {
+    this.lost.delete(kind); drive.onDevices();
+    this.show((kind === "powerblow" ? "PowerBlow: gave up reconnecting. If it still holds suction, break the seal by hand." : "PowerShot: gave up reconnecting.") + " Use Connect devices to try again.", true);
+  },
+};
+$("linkOk").onclick = () => { $("linkbar").hidden = true; };
+
+const lab = {
+  ws: null, kind: "", kinds: new Set(), sim: false, simVac: 0, abort: false, pending: new Map(), waiters: [],
+  connect() {
+    this.ws = new WebSocket(`ws://${location.host}/ws`);
+    // First thing on every connection: "attach" with this tab's id, so devices parked for a reload come back.
+    this.ws.onopen = () => { pill($("labState"), "Bridge: on", "ok"); $("labState").hidden = true; this.ws.send(JSON.stringify({ op: "attach", token: live.token })); };
+    this.ws.onclose = () => { pill($("labState"), "Bridge: off", "bad"); $("labState").hidden = false; this.kinds.clear(); this.kind = ""; drive.opening.clear(); drive.onDevices(); setTimeout(() => this.connect(), 2000); };
+    this.ws.onmessage = (m) => this.onmsg(JSON.parse(m.data));
+  },
+  send(o) {
+    if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); else log("error", "bridge not connected (start bridge.py)");
+    if (typeof direct !== "undefined") direct.activity(o);   // the LED idle timer; direct.js loads after this script
+  },
+  onmsg(m) {
+    if (m.sim_vacuum_kpa !== undefined) { this.simVac = m.sim_vacuum_kpa; $("simVac").textContent = `simulated vacuum ${m.sim_vacuum_kpa} kPa`; }
+    if (m.ev === "sim") { $("mVac").hidden = false; $("mVac").textContent = `simulated vacuum ${m.sim_vacuum_kpa} kPa`; return; }
+    const text = { hello: () => `bridge ready${m.fake ? " (SIMULATED devices)" : ""}`, scan: () => "found " + (m.devices || []).map((d) => `${d.name} ${d.rssi}dBm`).join(", "),
+      connected: () => `connected ${m.name}`, write: () => `${m.char} ← ${m.hex}  ${m.response ? "w/resp" : "no-resp"}  ${m.done_ms}ms ${m.note || ""}`,
+      read: () => `${m.char} → ${m.hex}`, notify: () => `${m.char} notify ${m.hex}`, error: () => `${m.char || ""} ${m.hex || ""} ${m.msg}`,
+      recovering: () => m.msg, recover_failed: () => m.msg, refused: () => `${m.char} ${m.hex} REFUSED: ${m.msg}`, disconnected: () => m.msg, seq_done: () => `sequence ${m.id} done` }[m.ev];
+    log("lab:" + m.ev, text ? text() : JSON.stringify(m), { bridge: m });
+    if (m.ev === "update") { live.onUpdate(m.version); return; }
+    if (m.ev === "hello" && m.version) live.onUpdate(m.version);      // the bridge has newer files than this page
+    if (m.ev === "attached") {
+      for (const d of m.devices) this.onmsg({ ev: "connected", restored: true, ...d });
+      if (m.reattached) log("ui", "devices kept connected through the reload: " + (m.devices.map((d) => d.kind).join(", ") || "none"));
+      if (drive.autoConnect && drive.backend === "direct") drive.connect();   // connects only what isn't connected yet
+    }
+    if (m.ev === "hello") { this.sim = m.fake; $("simPill").style.display = m.fake ? "" : "none"; $("autoRateL").style.display = m.fake ? "" : "none"; }
+    if (m.ev === "scan") $("labFound").textContent = (m.devices || []).map((d) => d.name).join(", ") || "nothing found";
+    if (m.ev === "attached") { link.lost = new Set(m.recovering || []); drive.onDevices(); }
+    if (m.ev === "disconnected" && m.lost) link.onLost(m.kind);
+    if (m.ev === "recover_failed") link.onFailed(m.kind);
+    if (m.kind && !m.char && (m.ev === "connected" || m.ev === "error" || m.ev === "recovering") && drive.opening.delete(m.kind)) drive.onDevices();
+    if (m.ev === "connected") {
+      link.onConnected(m);
+      this.kind = m.kind; this.kinds.add(m.kind); pill($("labDev"), [...this.kinds].join(" + "), "ok"); drive.onDevices();
+      const t = $("gatt"); t.innerHTML = "<tr><th>service</th><th>char</th><th>properties</th></tr>";
+      for (const g of m.gatt) { const r = t.insertRow(); r.innerHTML = `<td>${g.service}</td><td>${g.char}</td><td>${g.props.join(", ")}</td>`; }
+      const bat = m.gatt.find((g) => g.char === "2a19");
+      if (!m.restored) results.push({ t: now(), at: new Date().toISOString(), exp: "GATT", step: "battery 2a19 service", answer: bat ? bat.service : "not present" });
+      for (const c of ["1401", "1402", "1801"]) { const g = m.gatt.find((x) => x.char === c); if (g && !m.restored) results.push({ t: now(), at: new Date().toISOString(), exp: "GATT", step: `${c} properties`, answer: g.props.join(" ") }); }
+      renderResults();
+    }
+    if (m.ev === "disconnected") {
+      if (m.kind) this.kinds.delete(m.kind); else this.kinds.clear();
+      this.kind = [...this.kinds].pop() || ""; pill($("labDev"), this.kinds.size ? [...this.kinds].join(" + ") : "none", this.kinds.size ? "ok" : "");
+      drive.onDevices();
+    }
+    if (m.ev === "error" && m.kind && /not found/.test(m.msg)) pill($(m.kind === "powerblow" ? "pbPill" : "psPill"), (m.kind === "powerblow" ? "PowerBlow" : "PowerShot") + ": not found", "bad");
+    direct.onmsg(m);
+    for (const w of [...this.waiters]) if (w.match(m)) { this.waiters.splice(this.waiters.indexOf(w), 1); w.resolve(m); }
+  },
+  waitFor(match, ms = 5000) {
+    return new Promise((resolve) => { const w = { match, resolve }; this.waiters.push(w); sleep(ms).then(() => { const i = this.waiters.indexOf(w); if (i >= 0) { this.waiters.splice(i, 1); resolve(null); } }); });
+  },
+  resp() { return $("labResp").checked; },
+  async write(char, hex, note = "", response = this.resp()) {
+    const done = this.waitFor((m) => (m.ev === "write" || m.ev === "error" || m.ev === "refused") && m.char === char && m.hex === hex.toLowerCase().replace(/\s+/g, " ").trim());
+    this.send({ op: "write", char, hex, response, note }); return done;
+  },
+  async seq(steps) { const id = "s" + Math.random().toString(36).slice(2, 8); const done = this.waitFor((m) => m.ev === "seq_done" && m.id === id, 30000); this.send({ op: "seq", id, steps }); return done; },
+  async releaseNow() { if (this.ws && this.ws.readyState === 1 && this.kinds.size) this.send({ op: "release" }); },
+  hx: (...b) => b.map((x) => (x & 255).toString(16).padStart(2, "0")).join(" "),
+  ticks: (ms) => Math.max(1, Math.min(255, Math.round(ms / 50))),
+};
+
+$("labScan").onclick = () => lab.send({ op: "scan" });
+$("labPB").onclick = () => lab.send({ op: "connect", name: "PowerBlow R1", allow_long: $("labLong").checked });
+$("labPS").onclick = () => lab.send({ op: "connect", name: "PowerShot", allow_long: $("labLong").checked });
+$("labDisc").onclick = () => lab.send({ op: "disconnect" });
+$("backend").onchange = () => { drive.stop("output changed"); timeline.halt(); drive.setBackend($("backend").value); };
+$("devConnect").onclick = () => drive.connect();
+$("labLong").onchange = () => lab.send({ op: "allow_long", on: $("labLong").checked });
+$("rawWrite").onclick = () => lab.write($("rawChar").value.trim(), $("rawHex").value.trim(), "raw console");
+$("rawRead").onclick = () => lab.send({ op: "read", char: $("rawChar").value.trim() });
+$("rawNotify").onclick = () => lab.send({ op: "notify", char: $("rawChar").value.trim(), on: true });
+$("qSuck").onclick = () => lab.write("1401", lab.hx(+$("qLvl").value, lab.ticks(+$("qMs").value)), "suck");
+$("qOff").onclick = () => lab.write("1401", "00 01", "pump off");
+$("qRel").onclick = () => lab.write("1402", lab.hx(+$("qRi").value, lab.ticks(+$("qRms").value)), "release burst");
+$("qClose").onclick = () => lab.write("1402", "00 04", "close valve");
+$("qOC").onclick = () => lab.seq([{ write: "1402", hex: "ff ff", response: lab.resp(), note: "open", wait_ms: +$("qRms").value }, { write: "1402", hex: "00 04", response: lab.resp(), note: "close" }]);
+$("qInit").onclick = () => lab.write("1902", "00 32 00 00 00", "init");
+$("qDump").onclick = () => lab.send({ op: "release" });
+$("qLedGo").onclick = () => { const c = $("qLed").value; lab.write("1601", lab.hx(parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16), 0), "LED"); };
+$("qMot").onclick = () => lab.write("1801", lab.hx(1, 0, 0, +$("qM1").value, +$("qM2").value, parseInt($("qB5").value, 16) || 0), "motors");
+$("qStop").onclick = () => lab.write("1801", "01 00 00 00 00 00", "stop (zero packet)");
+$("qStop1").onclick = () => lab.write("1801", "00", "stop (single 00)");
+$("qBat").onclick = () => lab.send({ op: "read", char: "2a19" });
+$("qFw").onclick = () => lab.send({ op: "read", char: "2a26" });
+
+// ------------------------------------------------------------------ experiments
+function record(exp, step, answer, extra) { results.push({ t: now(), exp, step, answer, at: new Date().toISOString(), ...(extra || {}) }); renderResults(); }
+function renderResults() {
+  // GATT rows come back on every connect, so only the answers are kept.
+  localStorage.setItem("kiiroo.lab.v1", JSON.stringify(results.filter((r) => r.exp !== "GATT").slice(-1000)));
+  document.querySelectorAll("[data-exp]").forEach((p) => {
+    const last = results.filter((r) => r.exp === p.dataset.exp).pop();
+    pill(p, !last ? "not run" : last.at ? "last run " + new Date(last.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "run before", last ? "ok" : "");
+  });
+  const t = $("results"); t.innerHTML = "<tr><th>time</th><th>experiment</th><th>step</th><th>answer</th></tr>";
+  // Newest first, with the date: the list survives reloads, so seconds since page load meant nothing.
+  const when = (r) => r.at ? new Date(r.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "earlier";
+  for (const r of [...results].reverse()) { const row = t.insertRow(); row.innerHTML = `<td>${when(r)}</td><td>${r.exp}</td><td>${r.step}</td><td>${r.answer}</td>`; }
+}
+const need = (kind) => { if (!lab.kinds.has(kind)) { log("error", `connect the ${kind} in the Test lab first`); return false; } return true; };
+const W = (c, h, note) => ({ write: c, hex: h, response: lab.resp(), note });
+async function build(level = 200, ms = 1500) {
+  await lab.seq([W("1401", "00 ff", "pump off"), W("1402", "ff ff", "vent"), { wait_ms: 2500 }, W("1402", "00 04", "close valve (harmless if not needed)"),
+    { ...W("1401", lab.hx(level, lab.ticks(ms)), `build ${level}/${ms}ms`), wait_ms: ms + 500 }]);
+}
+async function dump() { await lab.seq([W("1401", "00 ff", "pump off"), W("1402", "ff ff", "full release")]); }
+const stopped = () => lab.abort;
+
+const EXPS = [
+  { id: "PB-1", dev: "powerblow", title: "Does one write hold suction after its time runs out?",
+    hyp: "Docs #9: suction holds until a release is written. Buttplug PR #1020 relies on this (one 12.75 s write, no re-pump).",
+    async run(X) { await build(200, 1000); for (const s of [2, 5, 10, 15]) { await sleep(s * 1000); if (stopped()) return; X(`+${s}s after pump stopped`, await rate.ask(`Hold check, ${s}s later: suction 0-10?`, RATING)); } await dump(); } },
+  { id: "PB-2", dev: "powerblow", title: "Does a short release burst (time byte on 0x1402) let out only part of the vacuum?",
+    hyp: "Model: one 50 ms burst vents ~10-40% depending on trapped air. If the first burst vents everything, the time byte doesn't limit release.",
+    async run(X) { for (const ms of [50, 100, 150, 200]) { if (stopped()) return; await build(); X(`${ms}ms: after build`, await rate.ask(`After build (${ms} ms series): suction 0-10?`, RATING));
+      for (let i = 1; i <= 3; i++) { await lab.write("1402", lab.hx(0xff, lab.ticks(ms)), `burst ${i} ${ms}ms`); await sleep(ms + 1500); if (stopped()) return; X(`${ms}ms burst ${i}`, await rate.ask(`${ms} ms burst #${i}: suction now 0-10?`, RATING)); } }
+      await dump(); } },
+  { id: "PB-3", dev: "powerblow", title: "Open then close timed from the computer (Tri_Player style: FF 04 / 00 04)",
+    hyp: "If 00 04 closes the valve, each open/close lets out part of the vacuum. If it doesn't, every step vents everything.",
+    async run(X) { for (const ms of [50, 100, 200]) { if (stopped()) return; await build(); X(`${ms}ms: after build`, await rate.ask(`After build: suction 0-10?`, RATING));
+      for (let i = 1; i <= 3; i++) { await lab.seq([{ ...W("1402", "ff ff", `open ${i}`), wait_ms: ms }, W("1402", "00 04", `close ${i}`)]); await sleep(1500); if (stopped()) return; X(`${ms}ms open/close ${i}`, await rate.ask(`${ms} ms open/close #${i}: suction 0-10?`, RATING)); } }
+      await dump(); } },
+  { id: "PB-4", dev: "powerblow", title: "Is the 0x1401 time byte pump run time (longer = stronger)?",
+    hyp: "Manual: the longer the up button is held, the stronger the vacuum. So 5 → 40 ticks at the same level should feel stronger.",
+    async run(X) { for (const t of [5, 10, 20, 40]) { if (stopped()) return; await dump(); await sleep(2500); await lab.seq([W("1402", "00 04", "close"), { ...W("1401", lab.hx(255, t), `255 for ${t} ticks`), wait_ms: t * 50 + 500 }]); X(`255 x ${t} ticks (${t * 50} ms)`, await rate.ask(`${t * 50} ms of pump at full: suction 0-10?`, RATING)); } await dump(); } },
+  { id: "PB-5", dev: "powerblow", title: "What does the intensity byte do (pump speed)? Is there a floor around 0x80?",
+    hyp: "Docs: app range 0x80-0xFF. Below 0x80 may do little. Same 1 s of pump at each level.",
+    async run(X) { for (const l of [0x20, 0x40, 0x80, 0xc0, 0xff]) { if (stopped()) return; await dump(); await sleep(2500); await lab.seq([W("1402", "00 04", "close"), { ...W("1401", lab.hx(l, 20), `level ${l}`), wait_ms: 1500 }]); X(`level 0x${l.toString(16)} for 1 s`, await rate.ask(`Level 0x${l.toString(16)} for 1 s: suction 0-10?`, RATING)); } await dump(); } },
+  { id: "PB-6", dev: "powerblow", title: "Does 0x1401 notify when a suction cycle finishes, and when? (automatic)",
+    hyp: "Reported from the app: a notification with first byte 0 when the cycle ends. 20 ticks should notify ~1000 ms after the write.",
+    async run(X) { lab.send({ op: "notify", char: "1401", on: true }); await sleep(500); await dump(); await sleep(2500); await lab.write("1402", "00 04", "close");
+      const w = await lab.write("1401", lab.hx(200, 20), "200 for 20 ticks"); const t1 = w ? w.t : now();
+      const n = await lab.waitFor((m) => m.ev === "notify" && m.char === "1401", 4000);
+      X("notification after 1000 ms pump", n ? `${n.hex} after ${(n.t - t1).toFixed(0)} ms` : "none within 4 s"); await dump(); } },
+  { id: "PB-7", dev: "powerblow", title: "Does the release intensity byte change anything (partial valve opening)?",
+    hyp: "Cheap on/off solenoids can't open partway, so 0x40 and 0xFF bursts of 200 ms should feel the same.",
+    async run(X) { for (const i of [0x40, 0xff]) { if (stopped()) return; await build(); await lab.write("1402", lab.hx(i, 4), `release int ${i} 200ms`); await sleep(1700); X(`release int 0x${i.toString(16)} 200 ms`, await rate.ask(`After a 200 ms release at 0x${i.toString(16)}: suction 0-10?`, RATING)); } await dump(); } },
+  { id: "PB-8", dev: "powerblow", title: "Is the init write (0x1902) needed?",
+    hyp: "LynxZizzle's build and the app skip it. Reconnect the device fresh before running this.",
+    async run(X) { await dump(); await sleep(2500); await lab.seq([W("1402", "00 04", "close"), { ...W("1401", lab.hx(220, 20), "suck without init"), wait_ms: 1500 }]);
+      X("suction without init", await rate.ask("Without init: suction 0-10?", RATING)); await dump(); await sleep(2500);
+      await lab.seq([W("1902", "00 32 00 00 00", "init"), { wait_ms: 300 }, W("1402", "00 04", "close"), { ...W("1401", lab.hx(220, 20), "suck after init"), wait_ms: 1500 }]);
+      X("suction after init", await rate.ask("After init: suction 0-10?", RATING)); await dump(); } },
+  { id: "PB-9", dev: "powerblow", title: "Write with / without response on 0x1401 and 0x1402 (automatic)",
+    hyp: "PR #1020 writes with response; ProWand and the UDP bridge write without. Harmless writes: pump off and close valve.",
+    async run(X) { for (const r of [true, false]) for (const [c, h] of [["1401", "00 01"], ["1402", "00 04"]]) { const m = await lab.write(c, h, `write mode test`, r); X(`${c} ${r ? "with" : "without"} response`, m ? (m.ev === "write" ? `ok in ${m.done_ms} ms` : m.msg) : "no answer"); } } },
+  { id: "PB-10", dev: "powerblow", title: "What makes the LED change colour? (0x1601, before and after the 0x1902 start-up command)",
+    hyp: "<b>Answered:</b> the LED stays blue until the start-up command is sent; after it, colours work and the 4th byte does nothing visible. The page now sends the command on every connect, so the \"before\" half no longer tests anything. No pumping; each colour stays on until you answer.",
+    async run(X) {
+      const LED = ["no change", "red", "green", "blue", "white", "off", "other"];
+      const read = async (char, what) => { const p = lab.waitFor((m) => (m.ev === "read" || m.ev === "error") && m.char === char); lab.send({ op: "read", char, dev: "powerblow" }); const r = await p; X(what, r ? (r.ev === "read" ? lab.hx(...r.value) : r.msg) : "no answer"); };
+      for (const phase of ["before start-up", "after start-up"]) {
+        if (phase === "after start-up") { await lab.write("1902", "00 32 00 00 00", "start-up command"); await sleep(500); }
+        await read("1901", `${phase}: 0x1901`);
+        for (const [n, h] of [["red, 4th byte 0", "ff 00 00 00"], ["green, 4th byte 255", "00 ff 00 ff"], ["blue, 4th byte 255", "00 00 ff ff"], ["4th byte only", "00 00 00 ff"]]) {
+          await lab.write("1601", h, "LED " + n); await sleep(300);
+          X(`${phase}: ${n}`, await rate.ask(`LED test, ${phase}, sent ${h}: what does the LED show?`, LED));
+          if (stopped()) return;
+        }
+      }
+      await lab.write("1601", "00 00 00 00", "LED off");
+      await read("2a19", "battery"); } },
+  { id: "PB-11", dev: "powerblow", title: "Does a new suction write mid-run keep the pump going smoothly? (Direct mode's slices)",
+    hyp: "Direct mode re-sends 0x1401 every 450 ms, each for 700 ms, so the runs overlap. If the device extends the run, it pumps steadily. If it restarts the motor, you'll hear a flutter about twice a second. If it ignores writes until the run ends, it pulses on and off and the suction is weaker. Same level and total time both ways; listen to the pump.",
+    async run(X) {
+      const SOUND = ["steady", "flutter", "pulsing"];
+      // Cycle-end notifications (PB-6) show how the device counts runs: one per write means each slice ran on its own.
+      const ends = (from) => events.slice(from).filter((e) => e.kind === "lab:notify" && e.bridge && e.bridge.char === "1401").length;
+      lab.send({ op: "notify", char: "1401", on: true }); await sleep(300);
+      await dump(); await sleep(2500); if (stopped()) return;
+      let n0 = events.length;
+      await lab.seq([W("1402", "00 04", "close valve"), { ...W("1401", lab.hx(200, 60), "one write: 200 for 3 s"), wait_ms: 3500 }]);
+      X("one 3 s write: cycle-end notifications", ends(n0));
+      X("one 3 s write: strength", await rate.ask("One 3 s write: suction 0-10?", RATING));
+      X("one 3 s write: sound", await rate.ask("One 3 s write: did the pump run steadily, flutter, or pulse on and off?", SOUND));
+      await dump(); await sleep(2500); if (stopped()) return;
+      n0 = events.length;
+      const steps = [W("1402", "00 04", "close valve")];
+      for (let t = 0; t < 3000; t += 450) steps.push({ ...W("1401", lab.hx(200, lab.ticks(Math.min(700, 3000 - t))), `slice at ${t} ms`), wait_ms: Math.min(450, 3000 - t) });
+      steps.push({ wait_ms: 500 });
+      await lab.seq(steps);
+      X("0.7 s slices every 0.45 s: cycle-end notifications", ends(n0));
+      X("0.7 s slices every 0.45 s: strength", await rate.ask("Slices: suction 0-10?", RATING));
+      X("0.7 s slices every 0.45 s: sound", await rate.ask("Slices: did the pump run steadily, flutter, or pulse on and off?", SOUND));
+      await dump();
+    } },
+  { id: "PS-1", dev: "powershot", title: "Where do the motors start? (40% threshold, draft PR #1022)",
+    hyp: "Tri_Player: motors don't spin below ~40. Steps 10→60 on each motor.",
+    async run(X) {
+      const steps = [1, 2].flatMap((m) => Array.from({ length: 11 }, (_, i) => ({ m, l: 10 + 5 * i })));
+      for (let i = 0; i < steps.length;) {
+        if (stopped()) return;
+        const { m, l } = steps[i];
+        await lab.write("1801", lab.hx(1, 0, 0, m === 1 ? l : 0, m === 2 ? l : 0, 0), `M${m}=${l}`);
+        const a = await rate.ask(`Motor ${m} at ${l}: spinning?`, [...YESNO, "← back"]);
+        if (a !== "← back") { X(`motor ${m} at ${l}`, a); i++; }
+        else if (i > 0) { results.pop(); renderResults(); i--; }     // drop the last answer and run that step again
+        await lab.write("1801", "01 00 00 00 00 00", "stop"); await sleep(800);
+      }
+    } },
+  { id: "PS-2", dev: "powershot", title: "Byte 5: 0x00 (Buttplug) vs 0x14 (app)",
+    hyp: "No observable difference expected. A/B twice at level 50.",
+    async run(X) { for (const b of [0x00, 0x14, 0x00, 0x14]) { if (stopped()) return; await lab.write("1801", lab.hx(1, 0, 0, 50, 50, b), `B5=${b}`); X(`B5=0x${b.toString(16)}`, await rate.ask(`B5=0x${b.toString(16)}: strength 0-10?`, RATING)); await lab.write("1801", "01 00 00 00 00 00", "stop"); await sleep(800); } } },
+  { id: "PS-3", dev: "powershot", title: "Stop styles: single 0x00 byte vs zeroed packet",
+    hyp: "Both should stop the motors.",
+    async run(X) { for (const [n, h] of [["single 00", "00"], ["zero packet", "01 00 00 00 00 00"]]) { await lab.write("1801", "01 00 00 3c 3c 00", "run 60"); await sleep(1200); await lab.write("1801", h, "stop: " + n); await sleep(800); X(`stop with ${n}`, await rate.ask(`Did "${n}" stop the motors?`, YESNO)); await lab.write("1801", "01 00 00 00 00 00", "make sure"); } } },
+  { id: "PS-4", dev: "powershot", title: "Do values above 100 (0x64) do anything?",
+    hyp: "The app's scale is 0-100. Out-of-range values may be ignored, clamped or misread. Short bursts only.",
+    async run(X) { for (const v of [100, 128, 255]) { if (stopped()) return; await lab.write("1801", lab.hx(1, 0, 0, v, 0, 0), `M1=${v}`); await sleep(1000); X(`motor 1 at ${v}`, await rate.ask(`Motor 1 at ${v}: strength 0-10?`, RATING)); await lab.write("1801", "01 00 00 00 00 00", "stop"); await sleep(800); } } },
+  { id: "PS-5", dev: "powershot", title: "Write with / without response on 0x1801 (automatic)",
+    hyp: "Buttplug writes with response; the app reportedly uses without on non-Android platforms.",
+    async run(X) { for (const r of [true, false]) { const m = await lab.write("1801", "01 00 00 00 00 00", "write mode test", r); X(`1801 ${r ? "with" : "without"} response`, m ? (m.ev === "write" ? `ok in ${m.done_ms} ms` : m.msg) : "no answer"); } } },
+];
+renderResults();
+(function renderExps() {
+  const box = $("exps");
+  for (const e of EXPS) {
+    if (e.dev !== box.dataset.last) { box.dataset.last = e.dev; box.insertAdjacentHTML("beforeend", `<h3>${e.dev === "powerblow" ? "PowerBlow" : "PowerShot"}</h3>`); }
+    const d = document.createElement("div"); d.className = "exp";
+    d.innerHTML = `<div class="row"><b>${e.id}</b> ${e.title} <span class="pill" data-exp="${e.id}"></span><button class="primary" style="margin-left:auto">Run</button></div><p>${e.hyp}</p>`;
+    d.querySelector("button").onclick = async () => {
+      if (!need(e.dev)) return;
+      // One at a time: a second click would mix two sets of pump and vent commands.
+      if (lab.running) { log("error", `${e.id} not started: another experiment is still running (answer it at the bottom, or press Esc)`); $("ratebar").scrollIntoView(); return; }
+      lab.abort = false; lab.running = true; log("exp", `${e.id} start`);
+      try { await e.run((step, answer) => record(e.id, step, answer)); } catch (err) { log("error", `${e.id}: ${err.message}`); }
+      finally { if (e.dev === "powerblow") await dump(); lab.running = false; log("exp", `${e.id} end`); }
+    };
+    box.appendChild(d);
+  }
+  renderResults();   // fills in when each was last run
+})();
+
+// ------------------------------------------------------------------ export
+function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+const stamp = () => new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+$("expCsv").onclick = () => download(`kiiroo-results-${stamp()}.csv`, "t_ms,experiment,step,answer,at\n" + results.map((r) => [r.t, r.exp, `"${r.step}"`, `"${r.answer}"`, r.at || ""].join(",")).join("\n"), "text/csv");
+$("expJson").onclick = () => download(`kiiroo-session-${stamp()}.json`, JSON.stringify({ results, events }, null, 1), "application/json");
+$("clearLog").onclick = () => { $("log").textContent = ""; };
+// Start once js/drive.js, js/timeline.js, js/motion.js and js/live.js have loaded.
+// ?auto=1 (the launcher) connects to the devices straight away; ?backend=direct|intiface picks the output.
+document.addEventListener("DOMContentLoaded", () => {
+  new ResizeObserver(() => document.documentElement.style.setProperty("--top", $("topbar").offsetHeight + "px")).observe($("topbar"));
+  const Q = new URLSearchParams(location.search);
+  // The tab's own choice beats the launcher's ?backend=, so a reload doesn't switch the output back.
+  drive.setBackend(sessionStorage.getItem("kiiroo.backend") || Q.get("backend") || localStorage.getItem("kiiroo.backend") || "direct");
+  relShow();
+  drive.autoConnect = Q.has("auto");
+  live.restoreUI();
+  timeline.init(); motion.init();
+  live.restoreState();
+  lab.connect();
+  if (drive.autoConnect && drive.backend === "intiface") drive.connect();
+  log("ui", "ready");
+});
+</script>
+<script src="js/drive.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/motion.js"></script>
+<script src="js/buttons.js"></script>
+<script src="js/direct.js"></script>
+<script src="js/live.js"></script>
+</body>
+</html>
