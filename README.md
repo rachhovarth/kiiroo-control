@@ -35,6 +35,10 @@ python3 kiiroo-web/build.py
 
 The optional `--intiface` output needs an Intiface Engine built with PowerBlow support, from [buttplug PR #1020](https://github.com/buttplugio/buttplug/pull/1020). Point `INTIFACE_ENGINE` at the binary.
 
+## Licence
+
+[MIT](LICENSE).
+
 ## Third-party code
 
 `kiiroo-ui/vendor/buttplug-5.0.2.js` is the browser build of the `buttplug` package, under its [BSD 3-Clause licence](kiiroo-ui/vendor/LICENSE-buttplug.txt).
